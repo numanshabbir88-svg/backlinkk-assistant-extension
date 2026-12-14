@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backlink Assistant</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>Backlink Assistant</h1>
+      <p class="sub">SEO off-page helper (human-in-the-loop)</p>
+    </div>
+    <button id="openOptions" class="ghost" title="Settings">Settings</button>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="campaign">Campaign</button>
+    <button class="tab" data-tab="sites">Sites</button>
+    <button class="tab" data-tab="generate">AI Generate</button>
+    <button class="tab" data-tab="logs">Logs</button>
+  </nav>
+
+  <main>
+    <section id="tab-campaign" class="panel active">
+      <label>Campaign name <input id="campaignName" placeholder="Corpus backlink campaign" /></label>
+      <div class="grid2">
+        <label>Website URL <input id="websiteUrl" placeholder="https://example.com" /></label>
+        <label>Business name <input id="businessName" placeholder="My Business" /></label>
+      </div>
+      <div class="grid2">
+        <label>Contact name <input id="contactName" placeholder="Jane Doe" /></label>
+        <label>Email <input id="email" placeholder="you@example.com" /></label>
+      </div>
+      <div class="grid2">
+        <label>Phone <input id="phone" placeholder="+1..." /></label>
+        <label>Category/Niche <input id="niche" placeholder="3D anatomy education" /></label>
+      </div>
+      <label>Target keywords (comma separated) <input id="keywords" placeholder="3D anatomy, human anatomy model" /></label>
+      <label>Short bio / about <textarea id="bio" rows="3" placeholder="Short business bio..."></textarea></label>
+      <label>Business description <textarea id="description" rows="4" placeholder="Longer listing description..."></textarea></label>
+      <label>Address (for listings) <input id="address" placeholder="City, State, Country" /></label>
+      <div class="row">
+        <button id="saveCampaign" class="primary">Save campaign</button>
+        <span id="campaignStatus" class="status"></span>
+      </div>
+      <p class="hint">Tip: Save a campaign first. The content script uses this data to autofill forms on backlink sites.</p>
+    </section>
+
+    <section id="tab-sites" class="panel">
+      <div class="row space">
+        <div>
+          <strong>Backlink sites</strong>
+          <div class="hint">Add the sites you use. Open one, then use Autofill/Log actions.</div>
+        </div>
+        <div class="row">
+          <button id="importConfig" class="ghost">Import config</button>
+          <button id="exportConfig" class="ghost">Export config</button>
+          <button id="addSite" class="ghost">+ Add site</button>
+        </div>
+      </div>
+      <input id="importConfigFile" type="file" accept=".json,application/json" style="display:none" />
+      <div id="sitesList" class="list"></div>
+      <div class="row">
+        <button id="saveSites" class="primary">Save sites</button>
+        <span id="sitesStatus" class="status"></span>
+      </div>
+      <p class="hint">Tip: You can import a <code>backlink-assistant-config.json</code> file generated  by the off-page SEO tool.</p>
+    </section>
+
+    <section id="tab-generate" class="panel">
+      <div class="grid2">
+        <label>Content type
+          <select id="genType">
+            <option value="bio">Short bio</option>
+            <option value="about">About section</option>
+            <option value="description">Business listing description</option>
+            <option value="blog">Blog post</option>
+            <option value="anchor">Anchor/title ideas</option>
+          </select>
+        </label>
+        <label>Tone
+          <select id="genTone">
+            <option value="professional">Professional</option>
+            <option value="friendly">Friendly</option>
+            <option value="authoritative">Authoritative</option>
+            <option value="conversational">Conversational</option>
+          </select>
+        </label>
+      </div>
+      <label>Topic / extra instructions <textarea id="genPrompt" rows="3" placeholder="e.g. Write a 120-word business listing for a 3D anatomy platform..."></textarea></label>
+      <div class="row">
+        <button id="generateBtn" class="primary">Generate with Groq</button>
+        <button id="copyGen" class="ghost">Copy</button>
+        <button id="applyGen" class="ghost">Apply to campaign</button>
+        <span id="genStatus" class="status"></span>
+      </div>
+      <label>Generated output <textarea id="genOutput" rows="10" placeholder="AI output will appear here..."></textarea></label>
+      <p class="hint">Uses your Groq API key from Settings. Generated content is a draft—review before posting.</p>
+    </section>
+
+    <section id="tab-logs" class="panel">
+      <div class="row space">
+        <div>
+          <strong>Submission log</strong>
+          <div class="hint">Track what was done on each site.</div>
+        </div>
+        <div class="row">
+          <button id="logCurrent" class="ghost">Log current tab</button>
+          <button id="exportLogs" class="ghost">Export CSV</button>
+          <button id="clearLogs" class="danger ghost">Clear</button>
+        </div>
+      </div>
+      <div id="logsList" class="list logs"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <button id="autofillBtn" class="primary wide">Autofill current page</button>
+    <div class="row space small">
+      <span id="pageStatus" class="hint">Open a backlink site tab, then click Autofill.</span>
+      <span id="version" class="hint"></span>
+    </div>
+    <div class="row small" style="margin-top:6px;">
+      <a id="busterLink" href="https://chromewebstore.google.com/detail/buster-captcha-solver-for/mpbjkejclgfgadiemmefgebjfooflfhl?hl=en&pli=1" class="hint">Optional manual captcha helper: Buster</a>
+      <span class="hint">(install separately; not controlled by this tool)</span>
+    </div>
+  </footer>
+
+  <template id="siteItemTpl">
+    <div class="site-item">
+      <div class="site-main">
+        <input class="site-name" placeholder="Site name (e.g. Medium)" />
+        <input class="site-url" placeholder="https://..." />
+      </div>
+      <div class="site-meta">
+        <select class="site-type">
+          <option value="profile">Profile</option>
+          <option value="business-listing">Business listing</option>
+          <option value="blog">Blog</option>
+          <option value="social">Social</option>
+          <option value="forum">Forum</option>
+          <option value="other">Other</option>
+        </select>
+        <select class="site-action">
+          <option value="signup">Signup/Login</option>
+          <option value="profile">Create profile</option>
+          <option value="listing">Business listing</option>
+          <option value="blog">Post blog</option>
+          <option value="comment">Comment/Backlink</option>
+        </select>
+        <button class="ghost open-site">Open</button>
+        <button class="ghost danger remove-site">Remove</button>
+      </div>
+      <textarea class="site-notes" rows="2" placeholder="Notes (login method, fields, anchor used, etc.)"></textarea>
+    </div>
+  </template>
+
+  <script src="popup.js"></script>
+</body>
+</html>

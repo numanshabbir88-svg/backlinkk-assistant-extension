@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backlink Assistant Settings</title>
+  <link rel="stylesheet" href="popup.css" />
+  <style>
+    body { width: auto; max-width: 900px; margin: 0 auto; min-height: 100vh; }
+    main { padding: 16px; }
+    .card { background:#fff; border:1px solid #dbe1ea; border-radius:10px; padding:14px; margin-bottom:14px; }
+    code { background:#f3f4f6; padding:2px 5px; border-radius:4px; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <h1>Backlink Assistant Settings</h1>
+      <p class="sub">Configure Groq API and defaults for AI content generation.</p>
+    </div>
+  </header>
+  <main>
+    <div class="card">
+      <label>Groq API key
+        <input id="groqApiKey" type="password" placeholder="gsk_..." />
+      </label>
+      <div class="row">
+        <button id="toggleKey" class="ghost">Show/Hide</button>
+        <span class="hint">Stored locally in browser extension storage on this device.</span>
+      </div>
+      <div class="grid2" style="margin-top:10px;">
+        <label>Groq model
+          <input id="groqModel" placeholder="llama-3.3-70b-versatile" />
+        </label>
+        <label>Default language
+          <input id="defaultLanguage" placeholder="English" />
+        </label>
+      </div>
+      <label>Default writing instructions (system prompt)
+        <textarea id="systemPrompt" rows="6" placeholder="Instructions for the AI..."></textarea>
+      </label>
+      <div class="row">
+        <button id="save" class="primary">Save settings</button>
+        <span id="status" class="status"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <strong>How to use</strong>
+      <ol class="hint" style="line-height:1.7; margin-top:8px;">
+        <li>Save your Groq API key here.</li>
+        <li>Open the extension popup and fill in the <b>Campaign</b> (website, business, bio, description).</li>
+        <li>Add your backlink sites in the <b>Sites</b> tab (or open a site you already use).</li>
+        <li>Open a target site and click <b>Autofill current page</b>. The tool fills common fields (name, email, website, bio/description, title).</li>
+        <li>Use <b>AI Generate</b> to create bios/descriptions/blog drafts, then review and submit manually.</li>
+        <li>Use <b>Log current tab</b> to track submissions and backlinks.</li>
+      </ol>
+      <p class="hint"><b>Important:</b> This tool is designed for human-in-the-loop SEO work. It does not bypass CAPTCHAs, OTPs, or site protections. Always review content before posting.</p>
+    </div>
+
+    <div class="card">
+      <strong>Companion tool (optional)</strong>
+      <p class="hint" style="margin:8px 0 0; line-height:1.7;">
+        For manual signup flows that include accessibility captchas, you may optionally install
+        <a href="https://chromewebstore.google.com/detail/buster-captcha-solver-for/mpbjkejclgfgadiemmefgebjfooflfhl?hl=en&pli=1" target="_blank" rel="noreferrer">Buster: Captcha Solver for Humans</a>
+        separately. Backlink Assistant does not control other extensions and does not automate CAPTCHA bypass.
+      </p>
+    </div>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>
