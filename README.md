@@ -58,13 +58,16 @@ The prompt uses your saved campaign details for consistency.
    `backlink-assistant-extension`
 5. Pin the extension and open it
 
-## Setup
+## Setup (API key is per-user)
 
-1. Open extension **Settings**
-2. Paste your **Groq API key**
-3. (Optional) change model (default: `llama-3.3-70b-versatile`)
-4. Save settings
-5. Open popup and fill your **Campaign** details
+1. Install/load the extension in Chrome/Edge.
+2. On first install, the extension opens **Settings** and asks for your **Groq API key**.
+3. Paste your own Groq API key and click **Save settings**.
+4. The key is stored **locally in your browser's extension storage on your device** (it is saved automatically after you save it once).
+5. (Optional) change model (default: `llama-3.3-70b-versatile`).
+6. Open the popup and fill your **Campaign** details.
+
+**Privacy/safety:** Each user must add their own API key. The key is not shared, not included in config export, and is only sent to Groq when you click **Generate with Groq**.
 
 ## Recommended workflow (human-in-the-loop)
 

@@ -107,6 +107,18 @@ button.wide { width: 100%; padding: 10px 14px; font-size: 13px; font-weight: 600
   border-top: 1px solid var(--line);
   background: #fff;
 }
+.setup-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 1px solid #f2cf7a;
+  background: #fffaf0;
+  border-radius: 10px;
+}
+.setup-banner strong { color: #7a4a00; font-size: 13px; }
 @media (max-width: 760px) {
   body { width: 100vw; }
   .grid2, .site-main, .site-meta { grid-template-columns: 1fr; }

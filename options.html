@@ -16,7 +16,7 @@
   <header class="header">
     <div>
       <h1>Backlink Assistant Settings</h1>
-      <p class="sub">Configure Groq API and defaults for AI content generation.</p>
+      <p class="sub">Add your own Groq API key once. It stays saved locally in your browser for privacy.</p>
     </div>
   </header>
   <main>
@@ -26,8 +26,9 @@
       </label>
       <div class="row">
         <button id="toggleKey" class="ghost">Show/Hide</button>
-        <span class="hint">Stored locally in browser extension storage on this device.</span>
+        <span class="hint">Stored locally in browser extension storage on this device only. Each user should use their own key.</span>
       </div>
+      <p class="hint" style="margin-top:8px;">Privacy: your API key is not included in exports and is not uploaded by this extension except to Groq when you click <b>Generate with Groq</b>.</p>
       <div class="grid2" style="margin-top:10px;">
         <label>Groq model
           <input id="groqModel" placeholder="llama-3.3-70b-versatile" />

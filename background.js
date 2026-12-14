@@ -5,7 +5,7 @@ const DEFAULT_SETTINGS = {
   systemPrompt: 'You are an SEO assistant helping a real business create legitimate profile and listing content. Write natural, accurate, non-spammy copy. Avoid keyword stuffing, false claims, and fake credentials. Follow the requested format and length.'
 };
 
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   const current = await chrome.storage.local.get(null);
   const toSet = {};
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
@@ -29,6 +29,14 @@ chrome.runtime.onInstalled.addListener(async () => {
   if (current.sites === undefined) toSet.sites = [];
   if (current.logs === undefined) toSet.logs = [];
   if (Object.keys(toSet).length) await chrome.storage.local.set(toSet);
+
+  // On first install, open setup so the user can add their own API key (stored locally).
+  if (details.reason === 'install') {
+    const { groqApiKey } = await chrome.storage.local.get({ groqApiKey: '' });
+    if (!groqApiKey) {
+      chrome.runtime.openOptionsPage();
+    }
+  }
 });
 
 function buildPrompt(payload, campaign, settings) {

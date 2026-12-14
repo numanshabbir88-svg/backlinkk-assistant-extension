@@ -23,6 +23,14 @@
   </nav>
 
   <main>
+    <div id="setupBanner" class="setup-banner" style="display:none;">
+      <div>
+        <strong>API key setup (one time)</strong>
+        <div class="hint">Add your own Groq API key to enable AI generation. It is stored locally in this browser only (not shared). Each user should use their own key.</div>
+      </div>
+      <button id="openOptionsFromBanner" class="primary">Add API key</button>
+    </div>
+
     <section id="tab-campaign" class="panel active">
       <label>Campaign name <input id="campaignName" placeholder="Corpus backlink campaign" /></label>
       <div class="grid2">

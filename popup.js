@@ -299,6 +299,12 @@ async function copyGenerated() {
   showStatus($('genStatus'), 'Copied.');
 }
 
+async function refreshApiSetupBanner() {
+  const { groqApiKey } = await chrome.storage.local.get({ groqApiKey: '' });
+  const banner = document.getElementById('setupBanner');
+  if (banner) banner.style.display = String(groqApiKey || '').trim() ? 'none' : 'flex';
+}
+
 async function init() {
   const manifest = chrome.runtime.getManifest();
   $('version').textContent = `v${manifest.version}`;
@@ -307,8 +313,11 @@ async function init() {
   fillCampaignForm(state.campaign || {});
   renderSites(state.sites || []);
   renderLogs(state.logs || []);
+  await refreshApiSetupBanner();
 
   $('openOptions').addEventListener('click', () => chrome.runtime.openOptionsPage());
+  const openOptionsFromBanner = document.getElementById('openOptionsFromBanner');
+  if (openOptionsFromBanner) openOptionsFromBanner.addEventListener('click', () => chrome.runtime.openOptionsPage());
   $('saveCampaign').addEventListener('click', saveCampaign);
   $('saveSites').addEventListener('click', saveSites);
   $('addSite').addEventListener('click', () => $('sitesList').appendChild(siteRowTemplate({})));
