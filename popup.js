@@ -23,6 +23,7 @@ async function getState() {
     campaign: {},
     sites: [],
     logs: [],
+    accounts: [],
     groqApiKey: '',
     groqModel: 'llama-3.3-70b-versatile'
   });
@@ -36,6 +37,219 @@ function readCampaignForm() {
 
 function fillCampaignForm(campaign = {}) {
   for (const k of CAMPAIGN_FIELDS) $(k).value = campaign[k] || '';
+}
+
+
+let vaultPassphraseCache = '';
+let unlockedPasswords = {}; // accountId -> plaintext password
+
+function uid() { return crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()); }
+
+function b64(buf){ return btoa(String.fromCharCode(...new Uint8Array(buf))); }
+function unb64(str){ return Uint8Array.from(atob(str), c => c.charCodeAt(0)); }
+
+async function deriveVaultKey(passphrase, salt) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt','decrypt']
+  );
+}
+
+async function encryptPassword(plain, passphrase) {
+  const enc = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveVaultKey(passphrase, salt);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(plain));
+  return { enc: 'aes-gcm-v1', salt: b64(salt), iv: b64(iv), data: b64(ct) };
+}
+
+async function decryptPassword(obj, passphrase) {
+  if (!obj || !obj.data) return '';
+  const dec = new TextDecoder();
+  const salt = unb64(obj.salt);
+  const iv = unb64(obj.iv);
+  const data = unb64(obj.data);
+  const key = await deriveVaultKey(passphrase, salt);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, data);
+  return dec.decode(pt);
+}
+
+function accountRowTemplate(account = {}) {
+  const tpl = $('accountItemTpl');
+  const node = tpl.content.firstElementChild.cloneNode(true);
+  node.dataset.id = account.id || uid();
+  node.querySelector('.acc-name').value = account.name || '';
+  node.querySelector('.acc-url').value = account.url || '';
+  node.querySelector('.acc-username').value = account.username || '';
+  node.querySelector('.acc-notes').value = account.notes || '';
+  const passInput = node.querySelector('.acc-password');
+  const known = unlockedPasswords[node.dataset.id] || account.password || '';
+  passInput.value = known;
+  if (!known && account.passwordEnc) {
+    passInput.placeholder = 'Encrypted (unlock vault to view/fill)';
+  }
+
+  node.querySelector('.remove-account').addEventListener('click', () => node.remove());
+  node.querySelector('.open-account').addEventListener('click', async () => {
+    const url = node.querySelector('.acc-url').value.trim();
+    if (!url) return;
+    await chrome.tabs.create({ url: /^https?:\/\//i.test(url) ? url : `https://${url}` });
+  });
+  node.querySelector('.save-account-current').addEventListener('click', async () => {
+    const tab = await getActiveTab();
+    if (tab?.url) node.querySelector('.acc-url').value = tab.url;
+  });
+  node.querySelector('.fill-login').addEventListener('click', async () => {
+    await fillLoginFromRow(node);
+  });
+  node.querySelector('.fill-password').addEventListener('click', async () => {
+    await fillPasswordFromRow(node);
+  });
+  return node;
+}
+
+function renderAccounts(accounts = []) {
+  const list = $('accountsList');
+  list.innerHTML = '';
+  if (!accounts.length) {
+    list.innerHTML = '<div class="hint">No saved accounts yet. Add one per site URL (login/profile URL). Passwords stay local to this browser.</div>';
+    return;
+  }
+  for (const a of accounts) list.appendChild(accountRowTemplate(a));
+}
+
+function collectAccountsFromUI(existingById = {}) {
+  return Array.from(document.querySelectorAll('.account-item')).map(row => {
+    const id = row.dataset.id || uid();
+    const prev = existingById[id] || {};
+    return {
+      id,
+      name: row.querySelector('.acc-name').value.trim(),
+      url: row.querySelector('.acc-url').value.trim(),
+      username: row.querySelector('.acc-username').value.trim(),
+      password: row.querySelector('.acc-password').value,
+      passwordEnc: prev.passwordEnc || null,
+      notes: row.querySelector('.acc-notes').value.trim()
+    };
+  }).filter(a => a.name || a.url || a.username || a.password || a.notes || a.passwordEnc);
+}
+
+async function saveAccounts() {
+  const status = $('accountsStatus');
+  const { accounts: existing } = await getState();
+  const existingById = Object.fromEntries((Array.isArray(existing)?existing:[]).map(a => [a.id, a]));
+  const rows = collectAccountsFromUI(existingById);
+  const passphrase = ($('vaultPassphrase').value || '').trim() || vaultPassphraseCache;
+  const out = [];
+  for (const row of rows) {
+    const rec = { id: row.id, name: row.name, url: row.url, username: row.username, notes: row.notes, password: '', passwordEnc: row.passwordEnc || null };
+    const plain = row.password;
+    if (plain) {
+      if (passphrase) {
+        rec.passwordEnc = await encryptPassword(plain, passphrase);
+        rec.password = '';
+        unlockedPasswords[rec.id] = plain;
+      } else {
+        rec.password = plain; // local only, but less protected
+        rec.passwordEnc = null;
+        unlockedPasswords[rec.id] = plain;
+      }
+    } else if (row.passwordEnc) {
+      rec.passwordEnc = row.passwordEnc;
+      rec.password = '';
+    }
+    out.push(rec);
+  }
+  await chrome.storage.local.set({ accounts: out });
+  if (passphrase) { vaultPassphraseCache = passphrase; $('vaultStatus').textContent = 'Vault unlocked (passwords encrypted on save).'; }
+  status.textContent = `Saved ${out.length} account(s) locally.` + (passphrase ? '' : ' (Tip: set a master passphrase to encrypt passwords)');
+  renderAccounts(out);
+}
+
+async function unlockVault() {
+  const passphrase = ($('vaultPassphrase').value || '').trim();
+  if (!passphrase) { $('vaultStatus').textContent = 'Enter a master passphrase first.'; return; }
+  const { accounts } = await getState();
+  const list = Array.isArray(accounts) ? accounts : [];
+  unlockedPasswords = {};
+  let decrypted = 0;
+  for (const a of list) {
+    if (a.passwordEnc) {
+      try { unlockedPasswords[a.id] = await decryptPassword(a.passwordEnc, passphrase); decrypted++; }
+      catch (e) { $('vaultStatus').textContent = 'Wrong passphrase or corrupted encrypted password.'; return; }
+    } else if (a.password) {
+      unlockedPasswords[a.id] = a.password;
+    }
+  }
+  vaultPassphraseCache = passphrase;
+  $('vaultStatus').textContent = `Vault unlocked. ${decrypted} encrypted password(s) ready.`;
+  renderAccounts(list);
+}
+
+function lockVault() {
+  vaultPassphraseCache = '';
+  unlockedPasswords = {};
+  $('vaultPassphrase').value = '';
+  $('vaultStatus').textContent = 'Vault locked.';
+  getState().then(s => renderAccounts(s.accounts || []));
+}
+
+async function getAccountPasswordForRow(row) {
+  const id = row.dataset.id;
+  const typed = row.querySelector('.acc-password').value;
+  if (typed) return typed;
+  if (id && unlockedPasswords[id]) return unlockedPasswords[id];
+  const { accounts } = await getState();
+  const rec = (accounts || []).find(a => a.id === id);
+  if (rec?.password) return rec.password;
+  if (rec?.passwordEnc) {
+    const passphrase = ($('vaultPassphrase').value || '').trim() || vaultPassphraseCache;
+    if (!passphrase) throw new Error('Password is encrypted. Enter master passphrase and click Unlock vault.');
+    return await decryptPassword(rec.passwordEnc, passphrase);
+  }
+  return '';
+}
+
+async function fillLoginFromRow(row) {
+  const status = $('accountsStatus');
+  const tab = await getActiveTab();
+  if (!tab?.id) { status.textContent = 'No active tab.'; return; }
+  const username = row.querySelector('.acc-username').value.trim();
+  let password = '';
+  try { password = await getAccountPasswordForRow(row); } catch (e) { status.textContent = e.message; return; }
+  if (!username && !password) { status.textContent = 'No username/password to fill.'; return; }
+  await ensureContentScript(tab.id);
+  const res = await chrome.tabs.sendMessage(tab.id, { type: 'FILL_LOGIN', credentials: { username, password }, options: { watch: true } });
+  status.textContent = res?.ok ? `Filled ${res.filledCount || 0} login field(s). Review and submit manually.` : (res?.error || 'Could not fill login.');
+}
+
+async function fillPasswordFromRow(row) {
+  const status = $('accountsStatus');
+  const tab = await getActiveTab();
+  if (!tab?.id) { status.textContent = 'No active tab.'; return; }
+  let password = '';
+  try { password = await getAccountPasswordForRow(row); } catch (e) { status.textContent = e.message; return; }
+  if (!password) { status.textContent = 'No password available (enter or unlock vault).'; return; }
+  await ensureContentScript(tab.id);
+  const res = await chrome.tabs.sendMessage(tab.id, { type: 'FILL_PASSWORD', password, options: { watch: true } });
+  status.textContent = res?.ok ? 'Password filled. Review and submit manually.' : (res?.error || 'Could not fill password.');
+}
+
+async function fillOtpOnCurrentPage() {
+  const status = $('otpStatus');
+  const code = ($('otpCode').value || '').trim();
+  if (!code) { status.textContent = 'Paste the verification code first.'; return; }
+  const tab = await getActiveTab();
+  if (!tab?.id) { status.textContent = 'No active tab.'; return; }
+  await ensureContentScript(tab.id);
+  const res = await chrome.tabs.sendMessage(tab.id, { type: 'FILL_OTP', code, options: { watch: true } });
+  status.textContent = res?.ok ? 'Code filled. Review and submit manually.' : (res?.error || 'Could not fill code.');
 }
 
 function siteRowTemplate(site = {}) {
@@ -318,15 +532,24 @@ async function clearLogs() {
 }
 
 async function exportConfig() {
-  const data = await chrome.storage.local.get({ campaign: {}, sites: [], logs: [], groqModel: 'llama-3.3-70b-versatile', defaultLanguage: 'English', systemPrompt: '' });
+  const data = await chrome.storage.local.get({ campaign: {}, sites: [], logs: [], accounts: [], groqModel: 'llama-3.3-70b-versatile', defaultLanguage: 'English', systemPrompt: '' });
+  // Export accounts WITHOUT passwords for safety.
+  const safeAccounts = (Array.isArray(data.accounts) ? data.accounts : []).map(a => ({
+    name: a.name || '',
+    url: a.url || '',
+    username: a.username || '',
+    notes: a.notes || '',
+    hasPassword: !!(a.passwordEnc || a.password)
+  }));
   const safe = {
     campaign: data.campaign || {},
     sites: data.sites || [],
     logs: data.logs || [],
+    accounts: safeAccounts,
     groqModel: data.groqModel || '',
     defaultLanguage: data.defaultLanguage || '',
     systemPrompt: data.systemPrompt || ''
-    // groqApiKey intentionally excluded
+    // groqApiKey and passwords intentionally excluded
   };
   const blob = new Blob([JSON.stringify(safe, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -346,6 +569,17 @@ async function importConfigFile(file) {
     if (data.campaign && typeof data.campaign === 'object') patch.campaign = data.campaign;
     if (Array.isArray(data.sites)) patch.sites = data.sites;
     if (Array.isArray(data.logs)) patch.logs = data.logs;
+    if (Array.isArray(data.accounts)) {
+      // import non-sensitive account metadata only
+      patch.accounts = data.accounts.map(a => ({
+        name: a.name || '',
+        url: a.url || '',
+        username: a.username || '',
+        notes: a.notes || '',
+        password: '',
+        passwordEnc: null
+      }));
+    }
     if (typeof data.groqModel === 'string' && data.groqModel) patch.groqModel = data.groqModel;
     if (typeof data.defaultLanguage === 'string' && data.defaultLanguage) patch.defaultLanguage = data.defaultLanguage;
     if (typeof data.systemPrompt === 'string' && data.systemPrompt) patch.systemPrompt = data.systemPrompt;
@@ -354,8 +588,9 @@ async function importConfigFile(file) {
     const state = await getState();
     fillCampaignForm(state.campaign || {});
     renderSites(state.sites || []);
+    renderAccounts(state.accounts || []);
     renderLogs(state.logs || {});
-    showStatus($('sitesStatus'), 'Config imported.');
+    showStatus($('sitesStatus'), 'Config imported (passwords not imported for safety).');
   } catch (e) {
     showStatus($('sitesStatus'), 'Import failed: invalid JSON file.');
   }
@@ -381,6 +616,7 @@ async function init() {
   const state = await getState();
   fillCampaignForm(state.campaign || {});
   renderSites(state.sites || []);
+  renderAccounts(state.accounts || []);
   renderLogs(state.logs || []);
   await refreshApiSetupBanner();
 
@@ -389,6 +625,11 @@ async function init() {
   if (openOptionsFromBanner) openOptionsFromBanner.addEventListener('click', () => chrome.runtime.openOptionsPage());
   $('saveCampaign').addEventListener('click', saveCampaign);
   $('saveSites').addEventListener('click', saveSites);
+  $('addAccount').addEventListener('click', () => $('accountsList').appendChild(accountRowTemplate({}))); 
+  $('saveAccounts').addEventListener('click', saveAccounts);
+  $('unlockVault').addEventListener('click', unlockVault);
+  $('lockVault').addEventListener('click', lockVault);
+  $('fillOtpBtn').addEventListener('click', fillOtpOnCurrentPage);
   $('addSite').addEventListener('click', () => $('sitesList').appendChild(siteRowTemplate({})));
   $('exportConfig').addEventListener('click', exportConfig);
   $('importConfig').addEventListener('click', () => $('importConfigFile').click());

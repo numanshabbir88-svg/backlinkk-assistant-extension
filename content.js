@@ -192,6 +192,84 @@
     return { ok: true, filledCount, filled, url: location.href, title: document.title };
   }
 
+  function findPasswordField() {
+    const candidates = Array.from(document.querySelectorAll('input[type="password"]')).filter(isVisible).filter(el => !el.disabled && !el.readOnly);
+    return candidates[0] || null;
+  }
+
+  function findUsernameField() {
+    const fields = collectFillableFields();
+    const scored = [];
+    for (const el of fields) {
+      if ((el.getAttribute('type') || '').toLowerCase() === 'password') continue;
+      const label = getLabelText(el);
+      let score = 0;
+      if (/\b(email|e mail)\b/.test(label)) score += 5;
+      if (/\b(username|user name|login|account)\b/.test(label)) score += 4;
+      if ((el.getAttribute('type') || '').toLowerCase() === 'email') score += 4;
+      if (/\b(name)\b/.test(label)) score += 1;
+      if (score > 0) scored.push({ el, score });
+    }
+    scored.sort((a,b)=>b.score-a.score);
+    return scored[0]?.el || null;
+  }
+
+  function findOtpField() {
+    const fields = collectFillableFields();
+    const scored = [];
+    for (const el of fields) {
+      const label = getLabelText(el);
+      const type = (el.getAttribute('type') || '').toLowerCase();
+      let score = 0;
+      if (/\b(otp|one time|verification code|verify code|code|2fa|auth code|security code)\b/.test(label)) score += 6;
+      if (/\b(otp|code)\b/.test((el.name||'') + ' ' + (el.id||''))) score += 3;
+      if (el.getAttribute('autocomplete') === 'one-time-code') score += 8;
+      if (type === 'tel' || type === 'number' || type === 'text') score += 1;
+      if (score > 0) scored.push({ el, score });
+    }
+    scored.sort((a,b)=>b.score-a.score);
+    return scored[0]?.el || null;
+  }
+
+  async function fillLogin(credentials = {}, options = {}) {
+    const watch = !!options.watch;
+    let filled = 0;
+    const userEl = findUsernameField();
+    const passEl = findPasswordField();
+    if (userEl && credentials.username) {
+      if (watch) { try { userEl.scrollIntoView({behavior:'smooth', block:'center'});} catch(_){}; setOverlay('Filling username/email...'); await sleep(300); }
+      if (setNativeValue(userEl, credentials.username)) { filled++; userEl.style.outline='3px solid #22c55e'; setTimeout(()=>userEl.style.outline='',2000); }
+    }
+    if (passEl && credentials.password) {
+      if (watch) { try { passEl.scrollIntoView({behavior:'smooth', block:'center'});} catch(_){}; setOverlay('Filling password (manual action)...'); await sleep(300); }
+      if (setNativeValue(passEl, credentials.password)) { filled++; passEl.style.outline='3px solid #22c55e'; setTimeout(()=>passEl.style.outline='',2000); }
+    }
+    if (watch) { setOverlay(filled ? `Filled ${filled} login field(s). Review and submit manually.` : 'No login fields found.'); hideOverlayLater(); }
+    return { ok: true, filledCount: filled, url: location.href };
+  }
+
+  async function fillPasswordOnly(password, options = {}) {
+    const watch = !!options.watch;
+    const passEl = findPasswordField();
+    if (!passEl) return { ok: false, error: 'No password field found on this page.' };
+    if (watch) { try { passEl.scrollIntoView({behavior:'smooth', block:'center'});} catch(_){}; setOverlay('Filling password (manual action)...'); await sleep(250); }
+    const ok = setNativeValue(passEl, password);
+    if (ok) { passEl.style.outline='3px solid #22c55e'; setTimeout(()=>passEl.style.outline='',2000); }
+    if (watch) { setOverlay(ok ? 'Password filled. Review and submit manually.' : 'Could not fill password field.'); hideOverlayLater(); }
+    return { ok: !!ok, filledCount: ok ? 1 : 0, url: location.href };
+  }
+
+  async function fillOtpCode(code, options = {}) {
+    const watch = !!options.watch;
+    const el = findOtpField();
+    if (!el) return { ok: false, error: 'No verification/OTP code field found on this page.' };
+    if (watch) { try { el.scrollIntoView({behavior:'smooth', block:'center'});} catch(_){}; setOverlay('Filling verification code...'); await sleep(250); }
+    const ok = setNativeValue(el, code);
+    if (ok) { el.style.outline='3px solid #22c55e'; setTimeout(()=>el.style.outline='',2000); }
+    if (watch) { setOverlay(ok ? 'Verification code filled. Review and submit manually.' : 'Could not fill code field.'); hideOverlayLater(); }
+    return { ok: !!ok, filledCount: ok ? 1 : 0, url: location.href };
+  }
+
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === 'AUTOFILL') {
       (async () => {
@@ -201,6 +279,27 @@
         } catch (e) {
           sendResponse({ ok: false, error: e?.message || String(e) });
         }
+      })();
+      return true;
+    }
+    if (msg?.type === 'FILL_LOGIN') {
+      (async () => {
+        try { sendResponse(await fillLogin(msg.credentials || {}, msg.options || { watch: true })); }
+        catch (e) { sendResponse({ ok:false, error: e?.message || String(e) }); }
+      })();
+      return true;
+    }
+    if (msg?.type === 'FILL_PASSWORD') {
+      (async () => {
+        try { sendResponse(await fillPasswordOnly(msg.password || '', msg.options || { watch: true })); }
+        catch (e) { sendResponse({ ok:false, error: e?.message || String(e) }); }
+      })();
+      return true;
+    }
+    if (msg?.type === 'FILL_OTP') {
+      (async () => {
+        try { sendResponse(await fillOtpCode(msg.code || '', msg.options || { watch: true })); }
+        catch (e) { sendResponse({ ok:false, error: e?.message || String(e) }); }
       })();
       return true;
     }

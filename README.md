@@ -24,17 +24,25 @@ Stores your reusable business details:
 - Open site in a new tab
 - Keep notes per site
 
-### 3) Autofill on current page
-When you click **Autofill current page**, the content script scans visible inputs/textareas/selects and fills likely matches for:
+### 3) Watch-mode autofill on current page
+Use **Open & Autofill (Watch)** with a target URL, or **Autofill current page** on an already open tab. The content script scans visible inputs/textareas/selects and fills likely matches for:
 - Name / business name
 - Email / phone
 - Website URL
 - Bio / about / description / message
 - Category / keywords / address
 
-It skips fields that already contain values and avoids obvious sensitive fields (password/OTP/captcha).
+It skips fields that already contain values. Sensitive fields (password/OTP/captcha) are **not auto-filled silently**.
 
-### 4) AI content generation (Groq)
+### 4) Accounts / credentials / OTP (safe manual actions)
+- **Accounts tab**: save login details per site URL (name, URL, username/email, password, notes).
+- Passwords are stored **locally** in browser extension storage on that device/profile.
+- Optional **master passphrase** encrypts saved passwords locally (AES-GCM). Unlock is required to fill encrypted passwords.
+- Buttons (manual, visible): **Fill login on page**, **Fill password only**, **Fill code on current page** (OTP/verification code you paste).
+- **Save published URL** logs the final profile/blog/listing URL after you publish.
+- No CAPTCHA bypass. No automatic Gmail inbox reading in this version (Gmail OAuth code-reader can be added later).
+
+### 5) AI content generation (Groq)
 In **Settings** (`options page`), add your Groq API key. Then use **AI Generate** to create:
 - Short bio
 - About section
@@ -44,7 +52,7 @@ In **Settings** (`options page`), add your Groq API key. Then use **AI Generate*
 
 The prompt uses your saved campaign details for consistency.
 
-### 5) Submission log
+### 6) Submission log
 - Log current tab after submission/profile creation
 - Track status/notes manually (MVP)
 - Export logs to CSV
@@ -71,23 +79,24 @@ The prompt uses your saved campaign details for consistency.
 
 ## Recommended workflow (human-in-the-loop)
 
-1. Open a target backlink site from the **Sites** tab
-2. Sign in / create account manually (CAPTCHA/OTP if any)
-3. Go to profile/listing/blog form
-4. Click **Autofill current page**
-5. Use **AI Generate** for bio/description/blog draft if needed
-6. **Review and edit** content
-7. Submit manually
-8. Click **Log current tab**
+1. Add your Groq API key in Settings (once per user/browser profile).
+2. Fill **Campaign** details.
+3. Add target site in **Sites** and/or save account in **Accounts** (with site URL).
+4. Paste target URL and click **Open & Autofill (Watch)** (or open page and click Autofill).
+5. If login is needed, click **Fill login on page** / **Fill password only** (manual action).
+6. If email/SMS code is needed, paste it into **Verification code / OTP** and click **Fill code on current page**.
+7. Complete CAPTCHA/verification manually when required, review content, then submit/publish manually.
+8. Click **Save published URL** to store the final live profile/blog/listing URL in logs.
 
 ## Notes on Gmail / "access to mails"
 
-This MVP does **not** auto-connect to Gmail yet. A safe next version can add **Google OAuth (user-approved)** to:
+This version does **not** auto-connect to Gmail yet (no inbox access). For now you can paste verification codes into the **Accounts** tab and click **Fill code on current page**.
+A safe next version can add **Google OAuth (user-approved)** to:
 - detect verification emails
-- extract confirmation links
-- show them in the extension for you to click
+- extract confirmation links/codes
+- show them in the extension for you to confirm/fill
 
-It should not auto-bypass verification flows.
+It should not auto-bypass verification flows or CAPTCHAs.
 
 ## Notes on "access to extensions"
 

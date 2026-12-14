@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Backlink Assistant (SEO Off-Page)",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Human-in-the-loop browser assistant for backlink profile creation, business listings, and blog posting with AI-generated content.",
   "permissions": [
     "storage",

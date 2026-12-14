@@ -18,6 +18,7 @@
   <nav class="tabs">
     <button class="tab active" data-tab="campaign">Campaign</button>
     <button class="tab" data-tab="sites">Sites</button>
+    <button class="tab" data-tab="accounts">Accounts</button>
     <button class="tab" data-tab="generate">AI Generate</button>
     <button class="tab" data-tab="logs">Logs</button>
   </nav>
@@ -75,6 +76,42 @@
         <span id="sitesStatus" class="status"></span>
       </div>
       <p class="hint">Tip: You can import a <code>backlink-assistant-config.json</code> file generated  by the off-page SEO tool.</p>
+    </section>
+
+    <section id="tab-accounts" class="panel">
+      <div class="row space">
+        <div>
+          <strong>Accounts / credentials (local only)</strong>
+          <div class="hint">Save login details per site URL. Passwords are stored locally in this browser profile. Use manual buttons to fill.</div>
+        </div>
+        <button id="addAccount" class="ghost">+ Add account</button>
+      </div>
+      <div class="grid2">
+        <label>Master passphrase (optional, for password encryption)
+          <input id="vaultPassphrase" type="password" placeholder="Enter passphrase to unlock/save encrypted passwords" />
+        </label>
+        <div class="row" style="align-items:flex-end; margin-top:18px;">
+          <button id="unlockVault" class="ghost">Unlock vault</button>
+          <button id="lockVault" class="ghost">Lock</button>
+          <span id="vaultStatus" class="status"></span>
+        </div>
+      </div>
+      <div id="accountsList" class="list"></div>
+      <div class="row">
+        <button id="saveAccounts" class="primary">Save accounts</button>
+        <span id="accountsStatus" class="status"></span>
+      </div>
+      <hr style="border:none;border-top:1px solid #e5e7eb;margin:14px 0;" />
+      <div class="grid2">
+        <label>Verification code / OTP (manual paste)
+          <input id="otpCode" placeholder="Paste code from email/SMS" />
+        </label>
+        <div class="row" style="align-items:flex-end; margin-top:18px;">
+          <button id="fillOtpBtn" class="ghost">Fill code on current page</button>
+          <span id="otpStatus" class="status"></span>
+        </div>
+      </div>
+      <p class="hint">No CAPTCHA/OTP bypass. This tool only fills codes/passwords when you click the buttons. For email codes, connect/read mail yourself and paste the code here (Gmail auto-read can be added later with OAuth).</p>
     </section>
 
     <section id="tab-generate" class="panel">
@@ -169,6 +206,27 @@
         <button class="ghost danger remove-site">Remove</button>
       </div>
       <textarea class="site-notes" rows="2" placeholder="Notes (login method, fields, anchor used, etc.)"></textarea>
+    </div>
+  </template>
+
+  <template id="accountItemTpl">
+    <div class="site-item account-item">
+      <div class="site-main">
+        <input class="acc-name" placeholder="Site/account name" />
+        <input class="acc-url" placeholder="https://site.com/login-or-profile-url" />
+      </div>
+      <div class="grid2">
+        <label>Username / Email <input class="acc-username" placeholder="login email or username" /></label>
+        <label>Password (saved locally) <input class="acc-password" type="password" placeholder="password" /></label>
+      </div>
+      <div class="row">
+        <button class="ghost open-account">Open URL</button>
+        <button class="ghost fill-login">Fill login on page</button>
+        <button class="ghost fill-password">Fill password only</button>
+        <button class="ghost save-account-current">Use current tab URL</button>
+        <button class="ghost danger remove-account">Remove</button>
+      </div>
+      <textarea class="acc-notes" rows="2" placeholder="Notes (what this account is for, published profile URL, etc.)"></textarea>
     </div>
   </template>
 
