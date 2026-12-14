@@ -133,36 +133,105 @@ async function getActiveTab() {
   return tab;
 }
 
-async function autofillCurrentPage() {
+async function ensureContentScript(tabId) {
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: 'PING_CONTENT' });
+  } catch (_) {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+  }
+}
+
+async function autofillCurrentPage(options = {}) {
   const status = $('pageStatus');
-  status.textContent = 'Autofilling...';
-  const tab = await getActiveTab();
+  status.textContent = options.watch ? 'Watching: filling fields on page...' : 'Autofilling...';
+  const tab = options.tab || await getActiveTab();
   if (!tab?.id || !tab.url || tab.url.startsWith('chrome://') || tab.url.startsWith('edge://') || tab.url.startsWith('about:')) {
     status.textContent = 'Cannot autofill this browser page. Open a website tab.';
-    return;
+    return null;
   }
   const { campaign } = await getState();
   try {
-    const response = await chrome.tabs.sendMessage(tab.id, { type: 'AUTOFILL', campaign });
+    await ensureContentScript(tab.id);
+    const response = await chrome.tabs.sendMessage(tab.id, { type: 'AUTOFILL', campaign, options: { watch: !!options.watch } });
     if (response?.ok) {
-      status.textContent = `Autofilled ${response.filledCount || 0} field(s). Review before submitting.`;
-    } else {
-      // Try injecting content script on pages loaded before extension install
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-      const retry = await chrome.tabs.sendMessage(tab.id, { type: 'AUTOFILL', campaign });
-      if (retry?.ok) status.textContent = `Autofilled ${retry.filledCount || 0} field(s). Review before submitting.`;
-      else status.textContent = retry?.error || 'Autofill could not run on this page.';
+      status.textContent = `Autofilled ${response.filledCount || 0} field(s) on ${new URL(tab.url).hostname}. Review, submit manually, then click "Save published URL".`;
+      return response;
     }
+    status.textContent = response?.error || 'Autofill could not run on this page.';
+    return response;
   } catch (e) {
     try {
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
-      const retry = await chrome.tabs.sendMessage(tab.id, { type: 'AUTOFILL', campaign });
-      if (retry?.ok) status.textContent = `Autofilled ${retry.filledCount || 0} field(s). Review before submitting.`;
-      else status.textContent = 'No fillable fields detected. You can still copy/paste generated content.';
+      const retry = await chrome.tabs.sendMessage(tab.id, { type: 'AUTOFILL', campaign, options: { watch: !!options.watch } });
+      if (retry?.ok) {
+        status.textContent = `Autofilled ${retry.filledCount || 0} field(s). Review, submit manually, then click "Save published URL".`;
+        return retry;
+      }
+      status.textContent = 'No fillable fields detected. You can still copy/paste generated content.';
     } catch (err) {
       status.textContent = 'Could not access this page. Refresh the tab and try again.';
     }
   }
+  return null;
+}
+
+function normalizeUrlInput(raw) {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  return /^https?:\/\//i.test(v) ? v : `https://${v}`;
+}
+
+async function waitForTabComplete(tabId, timeoutMs = 25000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === 'complete') return tab;
+    await new Promise(r => setTimeout(r, 400));
+  }
+  return chrome.tabs.get(tabId);
+}
+
+async function runGuidedAutofill() {
+  const status = $('pageStatus');
+  const input = normalizeUrlInput(document.getElementById('runUrl')?.value || '');
+  if (!input) {
+    status.textContent = 'Paste a target URL first (signup/profile/listing/blog page).';
+    return;
+  }
+  await chrome.storage.local.set({
+    pendingGuidedAutofill: { url: input, createdAt: Date.now(), watch: true }
+  });
+  status.textContent = 'Opening URL... (autofill will run visibly on the page)';
+  const tab = await chrome.tabs.create({ url: input, active: true });
+  status.textContent = 'Page opened. Waiting for load...';
+  await waitForTabComplete(tab.id);
+  await new Promise(r => setTimeout(r, 1200)); // allow dynamic form render
+  // Try direct message too (in case popup is still open); content script also auto-runs from pendingGuidedAutofill.
+  try {
+    await autofillCurrentPage({ tab: await chrome.tabs.get(tab.id), watch: true });
+  } catch (_) {
+    // Content script will handle via pendingGuidedAutofill.
+  }
+}
+
+async function savePublishedUrl() {
+  const tab = await getActiveTab();
+  if (!tab?.url) return;
+  const { logs, campaign } = await getState();
+  const entry = {
+    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()),
+    createdAt: new Date().toISOString(),
+    title: tab.title || campaign.businessName || 'Published backlink page',
+    url: tab.url,
+    action: 'published-url',
+    status: 'published/live-check-pending',
+    notes: 'Saved by user as final published/profile URL.'
+  };
+  logs.push(entry);
+  await chrome.storage.local.set({ logs });
+  renderLogs(logs);
+  try { await navigator.clipboard.writeText(tab.url); } catch (_) {}
+  showStatus($('pageStatus'), `Published URL saved (copied): ${tab.url}`, 7000);
 }
 
 async function generateContent() {
@@ -328,7 +397,11 @@ async function init() {
     if (file) await importConfigFile(file);
     e.target.value = '';
   });
-  $('autofillBtn').addEventListener('click', autofillCurrentPage);
+  const runGuidedBtn = document.getElementById('runGuidedBtn');
+  if (runGuidedBtn) runGuidedBtn.addEventListener('click', runGuidedAutofill);
+  const savePublishedBtn = document.getElementById('savePublishedBtn');
+  if (savePublishedBtn) savePublishedBtn.addEventListener('click', savePublishedUrl);
+  $('autofillBtn').addEventListener('click', () => autofillCurrentPage());
   $('generateBtn').addEventListener('click', generateContent);
   $('copyGen').addEventListener('click', copyGenerated);
   $('applyGen').addEventListener('click', applyGeneratedToCampaign);

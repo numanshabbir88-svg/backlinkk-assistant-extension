@@ -125,9 +125,16 @@
   </main>
 
   <footer class="footer">
-    <button id="autofillBtn" class="primary wide">Autofill current page</button>
+    <label style="margin-bottom:8px;">Target URL (profile/listing/blog page)
+      <input id="runUrl" placeholder="https://site.com/signup-or-profile-page" />
+    </label>
+    <div class="row">
+      <button id="runGuidedBtn" class="primary">Open &amp; Autofill (Watch)</button>
+      <button id="autofillBtn" class="ghost">Autofill current page</button>
+      <button id="savePublishedBtn" class="ghost">Save published URL</button>
+    </div>
     <div class="row space small">
-      <span id="pageStatus" class="hint">Open a backlink site tab, then click Autofill.</span>
+      <span id="pageStatus" class="hint">Paste a URL and click "Open & Autofill (Watch)". You'll see fields being filled on screen.</span>
       <span id="version" class="hint"></span>
     </div>
     <div class="row small" style="margin-top:6px;">

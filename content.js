@@ -109,10 +109,37 @@
     return Array.from(document.querySelectorAll(selectors)).filter(isFillable);
   }
 
-  function autofill(campaign) {
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  function ensureOverlay() {
+    let box = document.getElementById('__backlink_assistant_overlay');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = '__backlink_assistant_overlay';
+    box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:360px;background:#134e4a;color:#fff;padding:12px 14px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);font:13px/1.4 Segoe UI,Arial,sans-serif;';
+    box.innerHTML = '<div style="font-weight:700;margin-bottom:4px;">Backlink Assistant</div><div id="__backlink_assistant_overlay_text">Ready</div>';
+    document.documentElement.appendChild(box);
+    return box;
+  }
+  function setOverlay(text) {
+    const box = ensureOverlay();
+    const t = box.querySelector('#__backlink_assistant_overlay_text');
+    if (t) t.textContent = text;
+    box.style.display = 'block';
+  }
+  function hideOverlayLater() {
+    const box = document.getElementById('__backlink_assistant_overlay');
+    if (!box) return;
+    setTimeout(() => { if (box) box.style.display = 'none'; }, 3500);
+  }
+
+  async function autofill(campaign, options = {}) {
+    const watch = !!options.watch;
     const fields = collectFillableFields();
     let filledCount = 0;
     const filled = [];
+
+    if (watch) setOverlay(`Found ${fields.length} field(s). Starting visible autofill...`);
 
     for (const el of fields) {
       // Skip if already has meaningful value (don't overwrite user input)
@@ -127,33 +154,54 @@
       const value = pickValueForField(label, campaign, location.href);
       if (!value) continue;
 
+      if (watch) {
+        try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+        el.style.outline = '3px solid #f59e0b';
+        el.style.outlineOffset = '2px';
+        setOverlay(`Filling: ${label.slice(0, 50)}...`);
+        await sleep(450);
+      }
+
       const ok = setNativeValue(el, value);
       if (ok) {
         filledCount++;
         filled.push({ label: label.slice(0, 60), tag: el.tagName.toLowerCase() });
         el.setAttribute('data-backlink-assistant-filled', '1');
-        el.style.outline = '2px solid #67c7bf';
-        el.style.outlineOffset = '1px';
+        el.style.outline = '3px solid #22c55e';
+        el.style.outlineOffset = '2px';
+        if (watch) {
+          setOverlay(`Filled ${filledCount}: ${label.slice(0, 45)}`);
+          await sleep(350);
+        }
         setTimeout(() => {
           if (el.getAttribute('data-backlink-assistant-filled') === '1') {
             el.style.outline = '';
             el.style.outlineOffset = '';
           }
-        }, 2500);
+        }, watch ? 4000 : 2500);
+      } else if (watch) {
+        el.style.outline = '';
+        el.style.outlineOffset = '';
       }
     }
 
+    if (watch) {
+      setOverlay(`Done. Filled ${filledCount} field(s). Review & submit manually. After publish, open extension and click "Save published URL".`);
+      hideOverlayLater();
+    }
     return { ok: true, filledCount, filled, url: location.href, title: document.title };
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === 'AUTOFILL') {
-      try {
-        const result = autofill(msg.campaign || {});
-        sendResponse(result);
-      } catch (e) {
-        sendResponse({ ok: false, error: e?.message || String(e) });
-      }
+      (async () => {
+        try {
+          const result = await autofill(msg.campaign || {}, msg.options || {});
+          sendResponse(result);
+        } catch (e) {
+          sendResponse({ ok: false, error: e?.message || String(e) });
+        }
+      })();
       return true;
     }
     if (msg?.type === 'PING_CONTENT') {
@@ -162,4 +210,23 @@
     }
     return false;
   });
+
+  // Auto-run guided autofill if popup requested it (works even if popup closes after opening tab)
+  (async () => {
+    try {
+      const data = await chrome.storage.local.get({ pendingGuidedAutofill: null, campaign: {} });
+      const pending = data.pendingGuidedAutofill;
+      if (!pending || !pending.url) return;
+      const age = Date.now() - (pending.createdAt || 0);
+      if (age > 2 * 60 * 1000) return; // stale
+      const pendingHost = new URL(pending.url).hostname.replace(/^www\./,'');
+      const curHost = location.hostname.replace(/^www\./,'');
+      const sameUrl = location.href.startsWith(pending.url) || pending.url.startsWith(location.href);
+      if (!sameUrl && pendingHost !== curHost) return;
+      await chrome.storage.local.set({ pendingGuidedAutofill: null });
+      setOverlay('Backlink Assistant: page loaded. Starting visible autofill (watch mode)...');
+      await sleep(1200);
+      await autofill(data.campaign || {}, { watch: true });
+    } catch (_) {}
+  })();
 })();
